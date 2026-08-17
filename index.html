@@ -126,6 +126,39 @@
   .efask-r button{flex:1;padding:11px;border-radius:12px;border:1.5px solid #f0ddd2;background:#fff;font-size:13px;font-weight:800;cursor:pointer;color:#a98;}
   .efask-r button.pri{background:#E76F51;color:#fff;border-color:#E76F51;}
   .efask-r button.bad{background:#C62828;color:#fff;border-color:#C62828;}
+
+  /* ═══ نافذة التقييم — كسر الأسطر ═══ */
+  .mkwrap{display:flex;flex-wrap:wrap;gap:5px 4px;direction:ltr;text-align:left;
+    font-size:14px;line-height:1.7;align-items:baseline;}
+  .mk{color:#2A9D8F;font-weight:500;padding:1px 4px;border-radius:4px;
+    word-break:break-word;max-width:100%;}
+  .mk.bad{color:#C62828;font-weight:700;background:#FBE3E3;text-decoration:underline;}
+  .mktarget{font-size:14px;color:#E76F51;font-weight:700;margin-bottom:12px;line-height:1.5;
+    direction:ltr;text-align:left;word-break:break-word;overflow-wrap:break-word;}
+  .mkheard{font-size:10.5px;color:#aaa;margin-top:5px;direction:ltr;text-align:left;
+    word-break:break-word;overflow-wrap:break-word;line-height:1.5;}
+  .modal{overflow-x:hidden;}
+  /* ═══ النبرة والتشخيص ═══ */
+  .vpitch{display:flex;align-items:center;gap:8px;margin:8px 12px;}
+  .vpitch button{background:#fff;border:1.5px solid #f0ddd2;border-radius:11px;padding:9px 12px;
+    color:#E76F51;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;}
+  .vpitch button:active{background:#E76F51;color:#fff;}
+  .vpbar{flex:1;height:8px;background:#f2e6de;border-radius:9px;overflow:hidden;}
+  .vpbar i{display:block;height:100%;background:linear-gradient(90deg,#2A9D8F,#E9C46A,#E76F51);transition:width .25s;}
+  .vhint{margin:0 12px 4px;font-size:11.5px;color:#8a7a72;line-height:1.7;}
+  .vlink{background:none;border:none;color:#E76F51;font-weight:800;font-size:11.5px;
+    text-decoration:underline;cursor:pointer;padding:0 2px;}
+  .vwarn{margin:14px 12px;background:#FDECEA;border:1.5px solid #F3B8AE;border-radius:16px;padding:14px;}
+  .vwarn b{font-size:13.5px;color:#A3271A;}
+  .vwarn p{margin:6px 0;font-size:12px;color:#7a5a52;line-height:1.65;}
+  .vwarn ol{margin:6px 0 0;padding-right:18px;font-size:12px;color:#5a4a42;line-height:1.9;}
+  .vwarn .vsm{font-size:11.5px;color:#8a6a62;margin-top:8px;}
+  .vdiagbtn{margin:14px 12px 0;width:calc(100% - 24px);background:#f4f0ea;border:none;border-radius:11px;
+    padding:9px;color:#998;font-size:11.5px;font-weight:800;cursor:pointer;}
+  .vdiag{margin:8px 12px;background:#2b2b2b;border-radius:12px;padding:12px;
+    font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:#c8e6c9;line-height:1.9;
+    direction:ltr;text-align:left;word-break:break-all;}
+  .vdiag b{color:#fff;}
 </style>
 </head>
 <body>
@@ -162,7 +195,7 @@ const isMobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 /* إعدادات النطق المحفوظة */
 const VP_KEY='ef_voice';
-let VP={maleURI:'',femaleURI:'',use:'male',rate:0.92,pitchM:0.95,pitchF:1.06,seen:0};
+let VP={maleURI:'',femaleURI:'',use:'male',rate:0.92,pitchM:0.72,pitchF:1.22,seen:0,diag:0};
 try{const r=localStorage.getItem(VP_KEY);if(r)VP={...VP,...JSON.parse(r)};}catch(e){}
 function saveVP(){try{localStorage.setItem(VP_KEY,JSON.stringify(VP));}catch(e){}}
 
@@ -225,15 +258,24 @@ function ensureVoices(){if(pickVoices())return;if(voiceTries++<30)setTimeout(ens
 if(window.speechSynthesis){window.speechSynthesis.onvoiceschanged=()=>{pickVoices();if(typeof render==='function')render();};ensureVoices();}
 
 /* الصوت الفعّال: ذكر افتراضياً، أنثى اختيارية */
+/* الصوت المختار يُطبَّق على كل الجُمل.
+   في المحادثات نميّز الطرف الآخر بفرق نبرة بسيط لا بصوت مختلف،
+   لأن أندرويد كثيراً ما يتجاهل تبديل الصوت أصلاً. */
 function activeVoice(which){
-  if(which==='B') return voiceB||voiceA;
-  return (VP.use==='female'? (voiceB||voiceA) : (voiceA||voiceB));
+  const primary = (VP.use==='female') ? (voiceB||voiceA) : (voiceA||voiceB);
+  if(which==='B'){
+    const other = (VP.use==='female') ? (voiceA||voiceB) : (voiceB||voiceA);
+    return other||primary;
+  }
+  return primary;
 }
+function basePitch(){ return VP.use==='female'? VP.pitchF : VP.pitchM; }
 function activePitch(which){
-  const v=activeVoice(which);
-  const g=v?guessGender(v):'?';
-  return g==='f'?VP.pitchF:VP.pitchM;
+  const p=basePitch();
+  // الطرف الآخر في المحادثة: إزاحة تجعله مميّزاً دون أن يتحوّل لجنس آخر
+  return which==='B' ? clampP(p + (VP.use==='female'? -0.16 : 0.20)) : clampP(p);
 }
+const clampP=p=>Math.max(0.1,Math.min(2,+p||1));
 
 /* ── ضبط النطق ──
    السرعة الطبيعية ~0.92 (0.84 القديمة كانت بطيئة وتبدو آلية).
@@ -262,12 +304,13 @@ let vpTest=null;
 function testOneVoice(uri){
   const s=window.speechSynthesis; if(!s)return;
   const item=VOICES.find(x=>x.v.voiceURI===uri); if(!item)return;
-  s.cancel();
+  try{s.cancel();}catch(e){}
+  // أندرويد يحتاج مهلة أطول بعد cancel وإلا يبتلع الطلب
   setTimeout(()=>{try{
     const u=new SpeechSynthesisUtterance("Hi! I'm your English practice partner. Let's talk.");
-    u.lang='en-US'; u.rate=clampR(VP.rate); u.pitch=item.g==='f'?VP.pitchF:VP.pitchM; u.voice=item.v;
+    u.lang='en-US'; u.rate=clampR(VP.rate); u.pitch=basePitch(); u.voice=item.v;
     s.speak(u);
-  }catch(e){}},60);
+  }catch(e){}},160);
 }
 function chooseVoice(uri,slot){
   const item=VOICES.find(x=>x.v.voiceURI===uri); if(!item)return;
@@ -277,6 +320,20 @@ function chooseVoice(uri,slot){
 }
 function setVoiceUse(u){VP.use=u;saveVP();render();}
 function setRate(r){VP.rate=clampR(r);saveVP();render();}
+function setPitch(p){ if(VP.use==='female')VP.pitchF=clampP(p); else VP.pitchM=clampP(p); saveVP();render(); }
+function nudgePitch(d){ setPitch(basePitch()+d); }
+function toggleDiag(){VP.diag=VP.diag?0:1;saveVP();render();}
+/* اختبار مقارنة: ينطق نفس الجملة بنبرة عميقة ثم عالية */
+function pitchDemo(){
+  const s=window.speechSynthesis; if(!s)return; s.cancel();
+  const say=(p,delay)=>setTimeout(()=>{try{
+    const u=new SpeechSynthesisUtterance("This is how I sound.");
+    u.lang='en-US'; u.rate=clampR(VP.rate); u.pitch=p;
+    const vv=activeVoice('A'); if(vv)u.voice=vv; s.speak(u);
+  }catch(e){}},delay);
+  say(0.7,80); say(1.25,2200);
+  toast('هتسمع نبرة عميقة ثم عالية — لو الفرق واضح، النبرة شغّالة عندك');
+}
 
 /* ═══ شاشة الصوت ═══ */
 function voicePanelHtml(){
@@ -310,6 +367,17 @@ function voicePanelHtml(){
       <button class="${VP.use==='female'?'on':''}" onclick="setVoiceUse('female')">صوت أنثى</button>
     </div>
 
+    <div class="vlbl">نبرة الصوت — <b>${Math.round(basePitch()*100)}%</b>
+      ${basePitch()<0.85?' (عميقة)':basePitch()>1.1?' (عالية)':' (متوسطة)'}</div>
+    <div class="vpitch">
+      <button onclick="nudgePitch(-0.08)">− أعمق</button>
+      <div class="vpbar"><i style="width:${Math.round(Math.min(100,(basePitch()/1.6)*100))}%"></i></div>
+      <button onclick="nudgePitch(0.08)">أعلى +</button>
+    </div>
+    <div class="vhint">النبرة هي أكتر حاجة بتشتغل على أندرويد. لو الصوت طالع أنثوي وانت عايزه ذكر،
+      نزّل النبرة لحد ما يعجبك — ده أسرع حل عملي.
+      <button class="vlink" onclick="pitchDemo()">▶ جرّب الفرق</button></div>
+
     <div class="vlbl">سرعة الكلام — <b>${VP.rate<0.8?'بطيئة':VP.rate>1.05?'سريعة':'طبيعية'}</b></div>
     <div class="vseg sm">
       <button class="${VP.rate<0.8?'on':''}" onclick="setRate(0.72)">بطيء</button>
@@ -318,22 +386,45 @@ function voicePanelHtml(){
     </div>
 
     ${!isHiQ(cur)?`<div class="vtip">
-      <b>عايز صوت أقرب للبشري؟</b>
-      <p>الأصوات الشبكية من Google عصبية وفرقها كبير. تسطيبها مرة واحدة:</p>
+      <b>الأصوات الموجودة عندك جودتها عادية</b>
+      <p>أصوات Google الشبكية عصبية وفرقها كبير جداً. تسطيبها مرة واحدة وخلاص:</p>
       <ol>
         <li>إعدادات أندرويد ← <b>إمكانية الوصول</b> ← <b>تحويل النص لكلام</b><br>
           <span class="vdim">(أو ابحث في الإعدادات عن «text to speech»)</span></li>
         <li>اختار <b>Google Speech Services</b> كمحرك مفضّل</li>
         <li>اضغط ⚙ جنبه ← <b>تثبيت بيانات الصوت</b> ← <b>English (United States)</b></li>
-        <li>نزّل الأصوات اللي مكتوب جنبها <b>network</b> أو عالية الجودة</li>
-        <li>ارجع هنا واقفل التطبيق وافتحه — هتلاقيها في القايمة تحت</li>
+        <li>نزّل الأصوات اللي مكتوب جنبها <b>network</b></li>
+        <li>ارجع هنا واقفل التطبيق وافتحه</li>
       </ol>
-    </div>`:`<div class="vgood">✓ عندك ${hi} صوت عالي الجودة. اختار اللي يعجبك من القايمة.</div>`}
+    </div>`:`<div class="vgood">✓ عندك ${hi} صوت عالي الجودة. اختار اللي يعجبك من القايمة تحت.</div>`}
 
+    <div class="vwarn">
+      <b>الصوت مابيتغيّرش مهما اخترت؟</b>
+      <p>دي مشكلة معروفة في أندرويد: المتصفح بيطلب صوت معيّن، والنظام بيتجاهله ويستخدم
+        <b>الصوت الافتراضي بتاعه</b>. الحل إنك تغيّره من إعدادات أندرويد نفسها:</p>
+      <ol>
+        <li>إعدادات أندرويد ← <b>إمكانية الوصول</b> ← <b>تحويل النص لكلام</b></li>
+        <li>اضغط ⚙ جنب <b>Google Speech Services</b></li>
+        <li>افتح <b>الصوت / Voice</b> ← هتلاقي قائمة أصوات مرقّمة</li>
+        <li>اسمعهم واختار صوت ذكوري ← ارجع للتطبيق واقفله وافتحه</li>
+      </ol>
+      <p class="vsm">وفي كل الأحوال: <b>تنزيل النبرة فوق</b> بيخلّي أي صوت يميل للذكوري فورًا.</p>
+    </div>
     <div class="vlbl">كل الأصوات المتاحة (${VOICES.length}) — اسمعها واختار</div>
     <div class="vlist">${rows||'<div class="vempty">مفيش أصوات إنجليزية على الجهاز.</div>'}</div>
     <div class="vnote">اضغط ▶ عشان تسمع، وبعدين «ذكر» أو «أنثى» عشان تثبّته في الخانة دي.
-      اختيارك بيتحفظ.</div>
+      اختيارك بيتحفظ. <b>لو كل الأصوات طلعت بنفس النطق، يبقى أندرويد بيتجاهل الاختيار</b> —
+      استخدم النبرة فوق.</div>
+    <button class="vdiagbtn" onclick="toggleDiag()">${VP.diag?'إخفاء':'إظهار'} التفاصيل التقنية</button>
+    ${VP.diag?`<div class="vdiag">
+      <div>عدد الأصوات الإنجليزية: <b>${VOICES.length}</b></div>
+      <div>عالية الجودة: <b>${VOICES.filter(x=>isHiQ(x.v)).length}</b></div>
+      <div>الصوت الحالي: <b>${cur?esc(cur.name):'—'}</b></div>
+      <div>المعرّف: <b>${cur?esc(cur.voiceURI):'—'}</b></div>
+      <div>محلي؟ <b>${cur?(cur.localService?'نعم':'لا — شبكي'):'—'}</b></div>
+      <div>النبرة المطبَّقة: <b>${basePitch().toFixed(2)}</b> · السرعة: <b>${VP.rate.toFixed(2)}</b></div>
+      <div>المتصفح: <b>${esc(navigator.userAgent.slice(0,60))}…</b></div>
+    </div>`:''}
   </div>`;
 }
 let voiceOpen=false;
@@ -392,10 +483,10 @@ function showScoreModal(target,result,err){
   else if(result){
     const color=result.pct>=85?'#2A9D8F':result.pct>=60?'#E76F51':'#C62828';
     const label=result.pct>=85?'ممتاز! 🎯':result.pct>=60?'جيد — كرّر التظليل':'يحتاج تدريباً';
-    const marks=result.marks.map(m=>'<span style="color:'+(m.ok?'#2A9D8F':'#C62828')+';font-weight:'+(m.ok?500:700)+';background:'+(m.ok?'transparent':'#FBE3E3')+';padding:1px 3px;border-radius:3px;margin:0 2px;text-decoration:'+(m.ok?'none':'underline')+';">'+m.w+'</span>').join('');
-    inner='<div class="score"><div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;"><div style="font-size:22px;font-weight:800;color:'+color+';">'+result.pct+'%</div><div style="font-size:12px;color:'+color+';font-weight:700;">'+label+'</div></div><div style="font-size:14px;line-height:1.8;direction:ltr;text-align:left;">'+marks+'</div><div style="font-size:10.5px;color:#999;margin-top:7px;text-align:right;">الأخضر = صحيح · الأحمر = مفقود</div><div style="font-size:10.5px;color:#bbb;margin-top:3px;direction:ltr;text-align:left;">سمعتُ: "'+result.said+'"</div></div>';
+    const marks=result.marks.map(m=>'<span class="mk'+(m.ok?'':' bad')+'">'+esc(m.w)+'</span>').join(' ');
+    inner='<div class="score"><div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;"><div style="font-size:22px;font-weight:800;color:'+color+';">'+result.pct+'%</div><div style="font-size:12px;color:'+color+';font-weight:700;">'+label+'</div></div><div class="mkwrap">'+marks+'</div><div style="font-size:10.5px;color:#999;margin-top:7px;text-align:right;">الأخضر = صحيح · الأحمر = مفقود</div><div class="mkheard">سمعتُ: "'+esc(result.said)+'"</div></div>';
   }
-  bg.innerHTML='<div class="modal" onclick="event.stopPropagation()"><div style="font-size:12px;color:#888;text-align:right;margin-bottom:10px;">الجملة المستهدفة:</div><div style="font-size:14px;color:'+CORAL+';font-weight:700;margin-bottom:12px;line-height:1.5;direction:ltr;text-align:left;">'+target+'</div>'+inner+'<button onclick="closeModal()" style="margin-top:14px;width:100%;background:'+CORAL+';color:#fff;border:none;border-radius:11px;padding:10px;font-size:14px;font-weight:800;cursor:pointer;">إغلاق</button></div>';
+  bg.innerHTML='<div class="modal" onclick="event.stopPropagation()"><div style="font-size:12px;color:#888;text-align:right;margin-bottom:10px;">الجملة المستهدفة:</div><div class="mktarget">'+esc(target)+'</div>'+inner+'<button onclick="closeModal()" style="margin-top:14px;width:100%;background:'+CORAL+';color:#fff;border:none;border-radius:11px;padding:10px;font-size:14px;font-weight:800;cursor:pointer;">إغلاق</button></div>';
   document.body.appendChild(bg);
 }
 function closeModal(){const m=document.getElementById('scoreModal');if(m)m.remove();const s=document.getElementById('statsModal');if(s)s.remove();}
@@ -621,7 +712,8 @@ function convoDetailHtml(){
 window.speakWord=speakWord;window.playPhrase=playPhrase;window.practicePhrase=practicePhrase;window.playConvoLine=playConvoLine;window.practiceConvoLine=practiceConvoLine;window.startPractice=startPractice;window.toggleMastered=toggleMastered;window.openCat=openCat;window.openConvo=openConvo;window.goBack=goBack;window.setFilter=setFilter;window.setDom=setDom;window.toggleSearch=toggleSearch;window.onSearch=onSearch;window.toggleHidePhrase=toggleHidePhrase;window.toggleHideAll=toggleHideAll;window.playConversation=playConversation;window.showStatsModal=showStatsModal;window.closeModal=closeModal;window.copyProgress=copyProgress;window.importProgress=importProgress;window.testVoice=testVoice;window.state=state;window.render=render;
 /* الدوال الجديدة — لازم تتسجّل عشان أزرار onclick تشتغل */
 window.openVoice=openVoice;window.closeVoice=closeVoice;window.testOneVoice=testOneVoice;
-window.chooseVoice=chooseVoice;window.setVoiceUse=setVoiceUse;window.setRate=setRate;
+window.chooseVoice=chooseVoice;window.setVoiceUse=setVoiceUse;window.setRate=setRate;window.setPitch=setPitch;window.nudgePitch=nudgePitch;
+window.pitchDemo=pitchDemo;window.toggleDiag=toggleDiag;
 window.exportProgress=exportProgress;window.importPick=importPick;window.onImportFile=onImportFile;
 window.askYes=askYes;window.askNo=askNo;window.toast=toast;
 try{if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}
