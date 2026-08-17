@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "EnglishFlow — كلامك إنجليزي",
+  "short_name": "EnglishFlow",
+  "description": "تدرّب على الإنجليزية المحكية: 2430 جملة و26 محادثة كاملة، بالنطق الأمريكي واختبار نطقك بالميكروفون.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FDF6F0",
+  "theme_color": "#E76F51",
+  "categories": ["education", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
