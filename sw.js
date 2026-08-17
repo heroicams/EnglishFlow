@@ -1,5 +1,5 @@
 /* EnglishFlow — عامل الخدمة */
-const V = 'englishflow-v2-3';
+const V = 'englishflow-v2-4';
 const ASSETS = ['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png',
   './icon-maskable-512.png','./apple-touch-icon.png','./favicon.png'];
 self.addEventListener('install', e => { self.skipWaiting();
